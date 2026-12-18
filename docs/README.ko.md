@@ -2,7 +2,7 @@
 
 [← English](../README.md)
 
-Mistral Vibe 요금제(Pro / Education / Team)에는 **월 $15 API 크레딧**과 **월 $150 Vibe & Studio 사용량**, 두 개의 한도가 따로 있다. 평범한 API 호출은 $15 쪽에서 나가지만, 공식 Vibe CLI 가 붙이는 `metadata.call_source = "vibe_code"` 가 있는 요청은 $150 쪽에서 나간다. vibe-proxy 는 이 필드를 통과하는 모든 요청에 투명하게 넣어 주는 0.4 MB 로컬 프록시다.
+Mistral 의 모든 요금제(Free / Pro / Education / Team)에는 **월 API 크레딧**과 **월 Vibe & Studio 사용량**, 두 개의 한도가 따로 있다(크기는 요금제마다 다르다 — Education 기준 $15 / $150). 평범한 API 호출은 API 크레딧 쪽에서 나가지만, 공식 Vibe CLI 가 붙이는 `metadata.call_source = "vibe_code"` 가 있는 요청은 Vibe & Studio 쪽에서 나간다. vibe-proxy 는 이 필드를 통과하는 모든 요청에 투명하게 넣어 주는 0.4 MB 로컬 프록시다.
 
 ## 설치
 
@@ -19,7 +19,7 @@ vibe-proxy login
 #    - 요청에 Authorization 이 없으면 저장한 키를 자동으로 붙인다
 #    - chat/completions 에 공식 Vibe CLI 와 같은 metadata(call_source="vibe_code" 등)
 #      와 User-Agent 를 넣어서
-#      사용량이 월 $15 API 크레딧이 아니라 월 $150 Vibe & Studio 칸에서 차감된다
+#      사용량이 월 API 크레딧이 아니라 요금제의 월 Vibe & Studio 칸에서 차감된다
 #    - 일부 클라이언트(grok CLI 등)는 Mistral의 content 파트 배열을 못 받아들이면
 #      base URL 을 http://127.0.0.1:8788/openai/v1 로 — 응답을 표준 문자열 형태로
 #      재구성해 준다(content 문자열 + reasoning_content)
@@ -54,7 +54,7 @@ vibe-proxy login
 ## 주의
 
 - **2026-11-30 실측 기준의 비공식 동작**이다. Mistral 이 언제든 바꾸거나 막을 수 있다 — 사용량이 엉뚱한 한도에서 나가면 [구독 페이지](https://admin.mistral.ai/subscription)를 확인하고 이슈를 열어 달라.
-- Vibe 가 포함된 요금제가 필요하다. Free 요금제에는 돌릴 $150 한도 자체가 없다.
+- 모든 Mistral 요금제(Free / Pro / Education / Team)에서 동작한다. Vibe & Studio 한도 크기는 요금제마다 다르다(위 $15 / $150 은 Education 기준) — 내 요금제는 [구독 페이지](https://admin.mistral.ai/subscription)에서 확인.
 - Vibe & Studio 한도가 소진되면 **종량제가 꺼져 있는 경우** 다음 달까지 호출이 멈춘다 — 공식 Vibe CLI 와 같다.
 - Mistral AI 와 무관한 프로젝트다.
 

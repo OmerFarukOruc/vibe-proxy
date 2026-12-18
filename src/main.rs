@@ -2,7 +2,7 @@
 //!
 //! chat/completions POST 본문에 공식 Vibe CLI 와 같은 metadata(call_source = "vibe_code" 등)
 //! 와 User-Agent 를 넣어
-//! Mistral 플랜 사용량이 월 $15 API 크레딧 대신 월 $150 Vibe & Studio 할당량에서
+//! Mistral 플랜 사용량이 월 API 크레딧 대신 플랜의 월 Vibe & Studio 할당량에서
 //! 차감되게 한다(2026-11-30 실측 기준, 비공식 동작 — README 참고).
 //!
 //! /openai 접두 경로(예: base_url …/openai/v1)는 업스트림에 /v1 로 보내고

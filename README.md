@@ -4,7 +4,7 @@
 
 # vibe-proxy
 
-**Route your Mistral API usage to the $150/mo Vibe & Studio quota — with a 0.4 MB local proxy.**
+**Route your Mistral API usage to your plan's Vibe & Studio quota instead of its API credits — with a 0.4 MB local proxy. Works on every Mistral plan.**
 
 [![release](https://img.shields.io/github/v/release/pinion05/vibe-proxy?style=flat-square&color=FF7000)](https://github.com/pinion05/vibe-proxy/releases)
 [![downloads](assets/downloads.svg)](https://github.com/pinion05/vibe-proxy/releases)
@@ -19,14 +19,14 @@
 
 ## The problem
 
-A Mistral plan with Vibe (Pro / Education / Team) comes with **two separate monthly allowances**:
+vibe-proxy works with **every Mistral plan** — Free, Pro, Education, Team. A plan comes with **two separate monthly allowances**; their sizes depend on the plan (an Education plan is shown below):
 
 | Allowance | Monthly size | What burns it by default |
 |---|---|---|
 | API credits | **$15** | any plain API call (`api.mistral.ai`) |
 | Vibe & Studio usage | **$150** | the official Vibe CLI / IDE / web |
 
-Point your own tools — OpenCode, agents, scripts — at `api.mistral.ai` and every token chews through the small $15 bucket. The official Vibe CLI gets the $150 bucket by sending `metadata.call_source = "vibe_code"` on its chat completions. **vibe-proxy adds that field for you, transparently, to every request that passes through it.**
+Point your own tools — OpenCode, agents, scripts — at `api.mistral.ai` and every token chews through the small API-credits bucket. The official Vibe CLI gets the Vibe & Studio bucket by sending `metadata.call_source = "vibe_code"` on its chat completions. **vibe-proxy adds that field for you, transparently, to every request that passes through it.**
 
 ![your app → vibe-proxy (127.0.0.1:8788) → api.mistral.ai](docs/flow.png)
 
@@ -136,7 +136,7 @@ No async runtime, no web framework — `std` sockets, `rustls`, `serde_json`. Th
 ## Caveats
 
 - The quota routing relies on **undocumented behavior observed on 2026-11-30**. Mistral can change or restrict it at any time — if your usage lands in the wrong bucket, check the [plan page](https://admin.mistral.ai/subscription), and open an issue.
-- You need a Mistral plan that includes Vibe for the $150 bucket to exist. On the Free plan there is nothing to route.
+- Works on every Mistral plan — Free, Pro, Education, Team. The size of the Vibe & Studio allowance depends on the plan (the $15 / $150 figures above are from an Education plan); check the [plan page](https://admin.mistral.ai/subscription) for yours.
 - When the Vibe & Studio bucket is exhausted, calls stop until the next month **if pay-as-you-go is off** — same as the official Vibe CLI.
 - This project is not affiliated with Mistral AI.
 
