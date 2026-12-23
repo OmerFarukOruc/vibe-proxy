@@ -2938,7 +2938,7 @@ enum Probe {
 /// 모델 하나를 프로브: 지원하지 않을 가능성이 높은 xhigh 를 보내면 검증 단계(400)에서
 /// 지원 집합을 알려준다 — 추론 전이라 토큰이 들지 않는다. 200 이면 xhigh 지원 → max 도
 /// 확인해 전부 지원으로 본다. reasoning 이 없는 모델은 "not enabled" 메시지 → 빈 벡터.
-/// 유효한 답은 200 과, effort 집합이나 "not enabled" 를 담은 400 뿐이다. 다른 상태(BYOK 의
+/// 유효한 답은 200 과, reasoning_effort 의 집합이나 "not enabled" 를 담은 400 뿐이다. 다른 상태(BYOK 의
 /// 401 등)나 추론과 무관한 400(모델 오류 등)을 답으로 삼으면 빈 집합이 7일 캐시된다.
 /// 로컬이 답을 못 주면 키로 업스트림에 묻고, 양쪽 다 못 주면 Err 다.
 /// 반환값: Ok((집합, 확정 여부)) 또는 Err(확정 실패). 확정 여부가 false 면 집합이 부분적
@@ -2954,6 +2954,9 @@ fn probe_reasoning(base: &str, key: Option<&str>, model: &str) -> Result<(Vec<St
             Ok((200, _)) => Some(Probe::Accepted),
             Ok((400, b)) => {
                 let text = String::from_utf8_lossy(&b);
+                if !text.contains("reasoning_effort") {
+                    return None;
+                }
                 let set = parse_efforts(&text, effort);
                 (!set.is_empty() || text.contains("not enabled")).then_some(Probe::Rejected(set))
             }
@@ -2973,10 +2976,11 @@ fn probe_reasoning(base: &str, key: Option<&str>, model: &str) -> Result<(Vec<St
     match ask("xhigh").ok_or(())? {
         Probe::Rejected(set) => Ok((set, true)),
         // xhigh 를 받는 모델: 최상단 max 까지 받으면 전부 지원, 아니면 그 400 에서 집합을 읽는다.
-        // max 확인이 실패해도 이미 확인된 xhigh 는 부분 사실로 남긴다(확정 아님).
+        // max 확인이 실패하거나 그 집합에 방금 받아들인 xhigh 가 없으면(모순) xhigh 만 부분
+        // 사실로 남긴다(확정 아님).
         Probe::Accepted => match ask("max") {
             Some(Probe::Accepted) => Ok((EFFORT_ORDER.iter().map(|s| s.to_string()).collect(), true)),
-            Some(Probe::Rejected(set)) if !set.is_empty() => Ok((set, true)),
+            Some(Probe::Rejected(set)) if set.iter().any(|l| l == "xhigh") => Ok((set, true)),
             _ => Ok((vec!["xhigh".to_string()], false)),
         },
     }
@@ -6299,10 +6303,13 @@ mod provider_tests {
         let none = "{\"message\":\"reasoning_effort is not enabled for this model\",\"code\":\"3051\"}";
         for (script, want) in [
             (vec![reply(400, unrelated)], Err(())),
+            (vec![reply(400, "Invalid model: 'high'")], Err(())),
+            (vec![reply(400, "Chat completion is not enabled for this model")], Err(())),
             (vec![reply(400, none)], Ok((Vec::new(), true))),
             (vec![reply(200, "{}"), reply(400, unrelated)], Ok((vec!["xhigh".to_string()], false))),
-            // xhigh 를 받은 뒤의 "not enabled" 는 모순이다 — 확정하지 않는다
+            // xhigh 를 받은 뒤 xhigh 가 빠진 집합이나 "not enabled" 는 모순이다 — 확정하지 않는다
             (vec![reply(200, "{}"), reply(400, none)], Ok((vec!["xhigh".to_string()], false))),
+            (vec![reply(200, "{}"), reply(400, "reasoning_effort 'max' is not supported, supported values: ['low', 'high']")], Ok((vec!["xhigh".to_string()], false))),
         ] {
             let (base, h) = stub_http(script);
             assert_eq!(probe_reasoning(&base, None, "m"), want);
@@ -6314,7 +6321,7 @@ mod provider_tests {
     #[test]
     fn direct_upstream_probe_is_not_repeated() {
         // 되풀이하면 두 번째 답이 쓰여 Ok 가 된다 — 쓰이지 않아야 하므로 join 하지 않는다
-        let (up, _h) = stub_http(vec![reply(500, "boom"), reply(400, "supported values: ['low']")]);
+        let (up, _h) = stub_http(vec![reply(500, "boom"), reply(400, "reasoning_effort: supported values: ['low']")]);
         let _up = EnvVar::set("VIBE_PROXY_UPSTREAM", &up);
         assert_eq!(probe_reasoning(&format!("{}/", up), Some("k"), "mistral-large-4-0"), Err(()));
     }
@@ -6798,7 +6805,7 @@ mod provider_tests {
                     assert!(m.probed && m.retry, "{}: marked for another try", tag);
                 }
                 // 다음 실행: 캐시는 방금 갱신됐지만 이 모델은 다시 프로브된다
-                let (base, h) = stub_http(vec![reply(200, ONE_MODEL), reply(400, "supported values: ['low', 'high', 'max']")]);
+                let (base, h) = stub_http(vec![reply(200, ONE_MODEL), reply(400, "reasoning_effort: supported values: ['low', 'high', 'max']")]);
                 let m = ensure_model_cache(&base, Some("k"), false, &mut |_| {}).unwrap().remove(0);
                 h.join().unwrap();
                 assert_eq!((m.reasoning.join(" ").as_str(), m.probed, m.effort.as_deref()), ("low high max", true, Some("high")));
@@ -6840,7 +6847,7 @@ mod provider_tests {
         let home = tmp_home("cache-date");
         with_xdg(&home, || {
             let day = 86400;
-            let supported = "supported values: ['low', 'high']";
+            let supported = "reasoning_effort: supported values: ['low', 'high']";
             // 캐시에 든 모델만 있을 때와 새 모델을 프로브할 때 모두 날짜는 그대로다
             for (cached, script) in [
                 ("mistral-large-4-0", vec![reply(200, ONE_MODEL)]),
@@ -6878,7 +6885,7 @@ mod provider_tests {
                 // 다른 서비스라면 프로브에도 200 을 답한다. 그 답을 믿으면 모든 레벨이 확정되므로
                 // 프로브도 업스트림이 받아야 한다 — 남은 로컬 답은 쓰이지 않아 join 하지 않는다.
                 let (base, _h) = stub_http(vec![reply(200, bad), reply(200, bad), reply(200, bad)]);
-                let (up, hu) = stub_http(vec![reply(200, ONE_MODEL), reply(400, "supported values: ['low', 'high']")]);
+                let (up, hu) = stub_http(vec![reply(200, ONE_MODEL), reply(400, "reasoning_effort: supported values: ['low', 'high']")]);
                 let _up = EnvVar::set("VIBE_PROXY_UPSTREAM", &up);
                 let models = ensure_model_cache(&base, Some("k"), false, &mut |_| {}).unwrap();
                 assert_eq!((models[0].id.as_str(), models[0].reasoning.join(" ").as_str()), ("mistral-large-4-0", "low high"), "{}", bad);
